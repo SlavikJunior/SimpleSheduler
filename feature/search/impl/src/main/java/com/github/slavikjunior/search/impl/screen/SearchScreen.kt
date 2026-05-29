@@ -21,10 +21,13 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -39,17 +42,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.github.slavikjunior.search.api.domain.model.SearchResponseModel
 import com.github.slavikjunior.search.api.domain.model.TransportType
+import com.github.slavikjunior.search.impl.R
+import com.github.slavikjunior.search.impl.domain.model.StationSuggestion
 import kotlinx.datetime.DatePeriod
-import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Instant
 
 private val Yellow = Color(0xFFFFDB4D)
 private val DarkChip = Color(0xFF2B2B2B)
@@ -61,30 +68,37 @@ private fun today(): LocalDate =
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SearchScreen(viewModel: SearchViewModel) {
+internal fun SearchScreen(viewModel: SearchViewModel) {
     val state by viewModel.uiState.collectAsState()
+
+    SearchScreenContent(state = state) { event -> viewModel.reduce(event) }
+}
+
+@Composable
+private fun SearchScreenContent(
+    state: SearchUiState,
+    onEvent: (event: SearchUiStateEvent) -> Unit
+) {
 
     if (state.showDatePicker) {
         val pickerState = rememberDatePickerState(
             initialSelectedDateMillis = System.currentTimeMillis()
         )
         DatePickerDialog(
-            onDismissRequest = { viewModel.onEvent(SearchUiStateEvent.HideDatePicker) },
+            onDismissRequest = { onEvent(SearchUiStateEvent.HideDatePicker) },
             confirmButton = {
                 TextButton(onClick = {
                     val millis = pickerState.selectedDateMillis
                     if (millis != null) {
                         val date = Instant.fromEpochMilliseconds(millis)
                             .toLocalDateTime(TimeZone.UTC).date
-                        viewModel.onEvent(SearchUiStateEvent.DateSelected(date))
-                    } else {
-                        viewModel.onEvent(SearchUiStateEvent.HideDatePicker)
-                    }
-                }) { Text("OK") }
+                        onEvent(SearchUiStateEvent.DateSelected(date))
+                    } else onEvent(SearchUiStateEvent.HideDatePicker)
+                }) { Text(stringResource(R.string.confirm_btn_label)) }
             },
             dismissButton = {
-                TextButton(onClick = { viewModel.onEvent(SearchUiStateEvent.HideDatePicker) }) {
-                    Text("Отмена")
+                TextButton(onClick = { onEvent(SearchUiStateEvent.HideDatePicker) }) {
+                    Text(stringResource(R.string.dismiss_btn_label))
                 }
             }
         ) {
@@ -103,20 +117,20 @@ fun SearchScreen(viewModel: SearchViewModel) {
             item {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "Расписание пригородного и\nмеждугородного транспорта",
+                    text = stringResource(R.string.search_screen_label),
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
                 )
             }
 
-            item { SearchFormCard(state, viewModel) }
+            item { SearchFormCard(state, onEvent) }
 
-            item { DateSelector(state, viewModel) }
+            item { DateSelector(state, onEvent) }
 
-            item { TransportTypeSelector(state, viewModel) }
+            item { TransportTypeSelector(state, onEvent) }
 
             item {
                 Button(
-                    onClick = { viewModel.onEvent(SearchUiStateEvent.Search) },
+                    onClick = { onEvent(SearchUiStateEvent.Search) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp),
@@ -146,8 +160,8 @@ fun SearchScreen(viewModel: SearchViewModel) {
 
                 state.error != null -> item {
                     ErrorCard(
-                        message = state.error!!,
-                        onDismiss = { viewModel.onEvent(SearchUiStateEvent.DismissError) }
+                        message = state.error,
+                        onDismiss = { onEvent(SearchUiStateEvent.DismissError) }
                     )
                 }
 
@@ -165,7 +179,7 @@ fun SearchScreen(viewModel: SearchViewModel) {
                             .padding(32.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("Рейсов не найдено", color = Color.Gray)
+                        Text(stringResource(R.string.not_found_label), color = Color.Gray)
                     }
                 }
             }
@@ -175,30 +189,28 @@ fun SearchScreen(viewModel: SearchViewModel) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SearchFormCard(state: SearchUiState, viewModel: SearchViewModel) {
+private fun SearchFormCard(state: SearchUiState, onEvent: (event: SearchUiStateEvent) -> Unit) {
     Surface(
         shape = RoundedCornerShape(12.dp),
         tonalElevation = 2.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
-            OutlinedTextField(
-                value = state.from,
-                onValueChange = { viewModel.onEvent(SearchUiStateEvent.FromChanged(it)) },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("Откуда (например, c213)") },
-                singleLine = true,
-                colors = OutlinedTextFieldDefaults.colors(
-                    unfocusedBorderColor = Color.Transparent,
-                    focusedBorderColor = Color.Transparent
-                )
+            StationField(
+                query = state.fromQuery,
+                suggestions = state.fromSuggestions,
+                isDropdownVisible = state.isFromDropdownVisible,
+                placeholder = stringResource(R.string.from_field_label),
+                onQueryChange = { onEvent(SearchUiStateEvent.FromQueryChanged(it)) },
+                onSuggestionSelected = { onEvent(SearchUiStateEvent.FromStationSelected(it)) }
             )
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 HorizontalDivider(modifier = Modifier.weight(1f))
                 IconButton(
-                    onClick = { viewModel.onEvent(SearchUiStateEvent.SwapStations) },
+                    onClick = { onEvent(SearchUiStateEvent.SwapStations) },
                     modifier = Modifier
                         .size(36.dp)
                         .clip(CircleShape)
@@ -209,41 +221,79 @@ private fun SearchFormCard(state: SearchUiState, viewModel: SearchViewModel) {
                 HorizontalDivider(modifier = Modifier.weight(1f))
             }
 
-            OutlinedTextField(
-                value = state.to,
-                onValueChange = { viewModel.onEvent(SearchUiStateEvent.ToChanged(it)) },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("Куда (например, c2)") },
-                singleLine = true,
-                colors = OutlinedTextFieldDefaults.colors(
-                    unfocusedBorderColor = Color.Transparent,
-                    focusedBorderColor = Color.Transparent
-                )
+            StationField(
+                query = state.toQuery,
+                suggestions = state.toSuggestions,
+                isDropdownVisible = state.isToDropdownVisible,
+                placeholder = stringResource(R.string.to_field_label),
+                onQueryChange = { onEvent(SearchUiStateEvent.ToQueryChanged(it)) },
+                onSuggestionSelected = { onEvent(SearchUiStateEvent.ToStationSelected(it)) }
             )
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DateSelector(state: SearchUiState, viewModel: SearchViewModel) {
+private fun StationField(
+    query: String,
+    suggestions: List<StationSuggestion>,
+    isDropdownVisible: Boolean,
+    placeholder: String,
+    onQueryChange: (String) -> Unit,
+    onSuggestionSelected: (StationSuggestion) -> Unit
+) {
+    ExposedDropdownMenuBox(
+        expanded = isDropdownVisible,
+        onExpandedChange = {}
+    ) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
+            placeholder = { Text(placeholder) },
+            singleLine = true,
+            colors = OutlinedTextFieldDefaults.colors(
+                unfocusedBorderColor = Color.Transparent,
+                focusedBorderColor = Color.Transparent
+            )
+        )
+        ExposedDropdownMenu(
+            expanded = isDropdownVisible,
+            onDismissRequest = {}
+        ) {
+            suggestions.forEach { station ->
+                DropdownMenuItem(
+                    text = { Text(station.title) },
+                    onClick = { onSuggestionSelected(station) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DateSelector(state: SearchUiState, onEvent: (event: SearchUiStateEvent) -> Unit) {
     val todayDate = today()
     val tomorrowDate = todayDate + DatePeriod(days = 1)
 
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         DateChip(
-            label = "Сегодня",
+            label = stringResource(R.string.today_button_label),
             selected = state.selectedDate == todayDate,
-            onClick = { viewModel.onEvent(SearchUiStateEvent.DateSelected(todayDate)) }
+            onClick = { onEvent(SearchUiStateEvent.DateSelected(todayDate)) }
         )
         DateChip(
-            label = "Завтра",
+            label = stringResource(R.string.tommorow_button_label),
             selected = state.selectedDate == tomorrowDate,
-            onClick = { viewModel.onEvent(SearchUiStateEvent.DateSelected(tomorrowDate)) }
+            onClick = { onEvent(SearchUiStateEvent.DateSelected(tomorrowDate)) }
         )
         DateChip(
-            label = "Дата 📅",
+            label = stringResource(R.string.date_picker_button_label),
             selected = state.selectedDate != todayDate && state.selectedDate != tomorrowDate,
-            onClick = { viewModel.onEvent(SearchUiStateEvent.ShowDatePicker) }
+            onClick = { onEvent(SearchUiStateEvent.ShowDatePicker) }
         )
     }
 }
@@ -265,18 +315,18 @@ private fun DateChip(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun TransportTypeSelector(state: SearchUiState, viewModel: SearchViewModel) {
+private fun TransportTypeSelector(state: SearchUiState, onEvent: (event: SearchUiStateEvent) -> Unit) {
     val types = listOf(
-        TransportType.ANY to "любой",
-        TransportType.AIRPLANE to "✈",
-        TransportType.TRAIN to "🚆",
-        TransportType.COMMUTER_TRAIN to "🚂",
-        TransportType.BUS to "🚌"
+        TransportType.ANY to stringResource(R.string.any_transport_type),
+        TransportType.AIRPLANE to stringResource(R.string.airplane_transport_type),
+        TransportType.TRAIN to stringResource(R.string.train_transport_type),
+        TransportType.COMMUTER_TRAIN to stringResource(R.string.commuter_train_transport_type),
+        TransportType.BUS to stringResource(R.string.bus_transport_type)
     )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         types.forEach { (type, label) ->
             Surface(
-                onClick = { viewModel.onEvent(SearchUiStateEvent.TransportTypeSelected(type)) },
+                onClick = { onEvent(SearchUiStateEvent.TransportTypeSelected(type)) },
                 shape = RoundedCornerShape(8.dp),
                 color = if (state.transportType == type) DarkChip else Color(0xFFF0F0F0)
             ) {
@@ -304,7 +354,7 @@ private fun ScheduleRow(item: SearchResponseModel) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "${item.timeStart} → ${item.timeEnd}",
+                text = stringResource(R.string.shedule_row_time_label, item.timeStart, item.timeEnd),
                 fontWeight = FontWeight.Bold,
                 fontSize = 18.sp
             )
@@ -319,7 +369,7 @@ private fun ScheduleRow(item: SearchResponseModel) {
             Text(text = item.transportType.toEmoji(), fontSize = 14.sp)
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = "${item.from} → ${item.to}",
+                text = stringResource(R.string.shedule_row_label, item.from, item.to),
                 fontSize = 13.sp,
                 color = Color.DarkGray
             )
@@ -336,7 +386,7 @@ private fun ErrorCard(message: String, onDismiss: () -> Unit) {
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
-                text = "Ошибка",
+                text = stringResource(R.string.error_card_label),
                 fontWeight = FontWeight.Bold,
                 color = Color(0xFFB71C1C)
             )
@@ -344,16 +394,22 @@ private fun ErrorCard(message: String, onDismiss: () -> Unit) {
             Text(text = message, color = Color(0xFFB71C1C), fontSize = 14.sp)
             Spacer(modifier = Modifier.height(8.dp))
             TextButton(onClick = onDismiss) {
-                Text("Закрыть", color = Color(0xFFB71C1C))
+                Text(stringResource(R.string.error_card_close_button_label), color = Color(0xFFB71C1C))
             }
         }
     }
 }
 
+@Composable
 private fun TransportType.toEmoji(): String = when (this) {
-    TransportType.AIRPLANE -> "✈"
-    TransportType.TRAIN -> "🚆"
-    TransportType.COMMUTER_TRAIN -> "🚂"
-    TransportType.BUS -> "🚌"
-    TransportType.ANY -> "🚦"
+    TransportType.AIRPLANE -> stringResource(R.string.airplane_transport_type)
+    TransportType.COMMUTER_TRAIN -> stringResource(R.string.commuter_train_transport_type)
+    TransportType.TRAIN -> stringResource(R.string.train_transport_type)
+    TransportType.BUS -> stringResource(R.string.bus_transport_type)
+    TransportType.ANY -> stringResource(R.string.any_transport_type)
 }
+
+@Composable
+@Preview
+private fun SearchScreenContentPreview() = SearchScreenContent(
+    state = SearchUiState(), onEvent = {})

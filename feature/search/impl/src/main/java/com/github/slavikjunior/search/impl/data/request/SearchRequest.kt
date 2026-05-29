@@ -5,13 +5,11 @@ import kotlinx.serialization.Serializable
 
 internal enum class SearchRequestFormat { JSON, XML }
 
-internal enum class TransportTypes {
+internal enum class RequestTransportType {
     PLANE,
     TRAIN,
     SUBURBAN,
-    BUS,
-    WATER,
-    HELICOPTER
+    BUS
 }
 
 internal enum class System {
@@ -35,7 +33,7 @@ internal data class SearchRequest(
     val lang: String? = null,
     val apikey: String? = null,
     val date: String? = null,
-    @SerialName("transport_types") val type: TransportTypes? = null,
+    @SerialName("transport_types") val type: RequestTransportType? = null,
     val system: System = System.YANDEX,
     @SerialName("show_systems") val showSystem: ShowSystem = ShowSystem.YANDEX,
     val offset: Int = 0,

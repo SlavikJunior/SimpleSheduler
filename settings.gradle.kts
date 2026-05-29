@@ -34,13 +34,10 @@ include(":core:database")
 include(":core:network")
 include(":core:build-config:api")
 include(":core:build-config:impl")
+include(":core:navigation")
+include(":core:di")
 
 
 // feature modules
 include(":feature:search:api")
 include(":feature:search:impl")
-
-include(":feature:favorites:api")
-include(":feature:favorites:impl")
-include(":core:navigation")
-include(":core:di")

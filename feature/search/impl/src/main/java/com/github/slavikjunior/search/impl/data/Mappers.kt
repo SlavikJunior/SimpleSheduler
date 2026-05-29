@@ -4,7 +4,7 @@ import com.github.slavikjunior.search.api.domain.model.SearchRequestModel
 import com.github.slavikjunior.search.api.domain.model.SearchResponseModel
 import com.github.slavikjunior.search.api.domain.model.TransportType
 import com.github.slavikjunior.search.impl.data.request.SearchRequest
-import com.github.slavikjunior.search.impl.data.request.TransportTypes
+import com.github.slavikjunior.search.impl.data.request.RequestTransportType
 import com.github.slavikjunior.search.impl.data.response.IntervalSegment
 import com.github.slavikjunior.search.impl.data.response.SearchResponse
 import com.github.slavikjunior.search.impl.data.response.Segment
@@ -19,11 +19,11 @@ internal fun SearchRequestModel.toSearchRequest(): SearchRequest {
     )
 }
 
-private fun TransportType.toTransportTypes(): TransportTypes? = when (this) {
-    TransportType.AIRPLANE -> TransportTypes.PLANE
-    TransportType.COMMUTER_TRAIN -> TransportTypes.SUBURBAN
-    TransportType.TRAIN -> TransportTypes.TRAIN
-    TransportType.BUS -> TransportTypes.BUS
+private fun TransportType.toTransportTypes(): RequestTransportType? = when (this) {
+    TransportType.AIRPLANE -> RequestTransportType.PLANE
+    TransportType.COMMUTER_TRAIN -> RequestTransportType.SUBURBAN
+    TransportType.TRAIN -> RequestTransportType.TRAIN
+    TransportType.BUS -> RequestTransportType.BUS
     TransportType.ANY -> null
 }
 
@@ -79,9 +79,10 @@ private fun String.toTransportType(): TransportType = when (this) {
     else -> TransportType.ANY
 }
 
-private fun Int.formatDuration(): String {
-    val hours = this / 3600
-    val minutes = (this % 3600) / 60
+private fun Double.formatDuration(): String {
+    val total = toLong()
+    val hours = total / 3600
+    val minutes = (total % 3600) / 60
     return buildString {
         if (hours > 0) append("${hours}ч ")
         append("${minutes}мин")

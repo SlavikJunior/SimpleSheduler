@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.kotlinx.serialization)
 }
 
 android {
@@ -32,6 +33,7 @@ dependencies {
     implementation(project(path = ":core:common"))
     implementation(project(path = ":core:di"))
     implementation(project(path = ":core:network"))
+    implementation(project(path = ":core:database"))
     implementation(project(path = ":feature:search:api"))
 
     implementation(libs.dagger.core)
@@ -61,4 +63,5 @@ dependencies {
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
+    debugImplementation(libs.androidx.compose.ui.tooling)
 }

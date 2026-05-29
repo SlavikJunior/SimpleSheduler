@@ -7,10 +7,16 @@ import com.github.slavikjunior.di.qualifiers.DispatcherIO
 import com.github.slavikjunior.search.api.domain.model.SearchRequestModel
 import com.github.slavikjunior.search.api.domain.model.SearchResponseModel
 import com.github.slavikjunior.search.api.domain.usecase.SearchUseCase
+import com.github.slavikjunior.search.impl.domain.repository.StationsRepository
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.Instant
@@ -18,9 +24,10 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import javax.inject.Inject
 
-class SearchViewModel
-@Inject constructor(
+@OptIn(FlowPreview::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+class SearchViewModel @Inject internal constructor(
     private val searchUseCase: SearchUseCase,
+    private val stationsRepository: StationsRepository,
     @DispatcherIO private val ioDispatcher: CoroutineDispatcher
 ) : ViewModel() {
 
@@ -33,17 +40,95 @@ class SearchViewModel
     )
     val uiState: StateFlow<SearchUiState> = _uiState.asStateFlow()
 
-    fun onEvent(event: SearchUiStateEvent) {
+    private val fromQueryFlow = MutableStateFlow("")
+    private val toQueryFlow = MutableStateFlow("")
+
+    init {
+        viewModelScope.launch(ioDispatcher) {
+            stationsRepository.loadIfNeeded()
+        }
+
+        viewModelScope.launch {
+            fromQueryFlow
+                .debounce(300)
+                .distinctUntilChanged()
+                .flatMapLatest { query ->
+                    if (query.length < 2) flowOf(emptyList())
+                    else stationsRepository.searchStations(query)
+                }
+                .collect { suggestions ->
+                    _uiState.update {
+                        it.copy(
+                            fromSuggestions = suggestions,
+                            isFromDropdownVisible = suggestions.isNotEmpty()
+                        )
+                    }
+                }
+        }
+
+        viewModelScope.launch {
+            toQueryFlow
+                .debounce(300)
+                .distinctUntilChanged()
+                .flatMapLatest { query ->
+                    if (query.length < 2) flowOf(emptyList())
+                    else stationsRepository.searchStations(query)
+                }
+                .collect { suggestions ->
+                    _uiState.update {
+                        it.copy(
+                            toSuggestions = suggestions,
+                            isToDropdownVisible = suggestions.isNotEmpty()
+                        )
+                    }
+                }
+        }
+    }
+
+    fun reduce(event: SearchUiStateEvent) {
         when (event) {
-            is SearchUiStateEvent.FromChanged -> _uiState.update { it.copy(from = event.value) }
-            is SearchUiStateEvent.ToChanged -> _uiState.update { it.copy(to = event.value) }
+            is SearchUiStateEvent.FromQueryChanged -> {
+                _uiState.update { it.copy(fromQuery = event.value, fromCode = "") }
+                fromQueryFlow.value = event.value
+            }
+            is SearchUiStateEvent.ToQueryChanged -> {
+                _uiState.update { it.copy(toQuery = event.value, toCode = "") }
+                toQueryFlow.value = event.value
+            }
+            is SearchUiStateEvent.FromStationSelected -> {
+                _uiState.update {
+                    it.copy(
+                        fromQuery = event.station.title,
+                        fromCode = event.station.code,
+                        fromSuggestions = emptyList(),
+                        isFromDropdownVisible = false
+                    )
+                }
+            }
+            is SearchUiStateEvent.ToStationSelected -> {
+                _uiState.update {
+                    it.copy(
+                        toQuery = event.station.title,
+                        toCode = event.station.code,
+                        toSuggestions = emptyList(),
+                        isToDropdownVisible = false
+                    )
+                }
+            }
             is SearchUiStateEvent.DateSelected -> _uiState.update {
                 it.copy(selectedDate = event.date, showDatePicker = false)
             }
             is SearchUiStateEvent.TransportTypeSelected -> _uiState.update {
                 it.copy(transportType = event.type)
             }
-            SearchUiStateEvent.SwapStations -> _uiState.update { it.copy(from = it.to, to = it.from) }
+            SearchUiStateEvent.SwapStations -> _uiState.update {
+                it.copy(
+                    fromQuery = it.toQuery,
+                    toQuery = it.fromQuery,
+                    fromCode = it.toCode,
+                    toCode = it.fromCode
+                )
+            }
             SearchUiStateEvent.Search -> performSearch()
             SearchUiStateEvent.ShowDatePicker -> _uiState.update { it.copy(showDatePicker = true) }
             SearchUiStateEvent.HideDatePicker -> _uiState.update { it.copy(showDatePicker = false) }
@@ -53,8 +138,8 @@ class SearchViewModel
 
     private fun performSearch() {
         val state = _uiState.value
-        if (state.from.isBlank() || state.to.isBlank()) {
-            _uiState.update { it.copy(error = "Введите станции отправления и назначения") }
+        if (state.fromCode.isBlank() || state.toCode.isBlank()) {
+            _uiState.update { it.copy(error = "Выберите станции из списка подсказок") }
             return
         }
         viewModelScope.launch(ioDispatcher) {
@@ -62,8 +147,8 @@ class SearchViewModel
             val request = SearchRequestModel(
                 transportType = state.transportType,
                 date = state.selectedDate.toString(),
-                from = state.from,
-                to = state.to
+                from = state.fromCode,
+                to = state.toCode
             )
             handleResult(searchUseCase(request))
         }

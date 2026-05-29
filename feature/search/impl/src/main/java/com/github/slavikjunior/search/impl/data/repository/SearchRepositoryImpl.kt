@@ -1,5 +1,6 @@
 package com.github.slavikjunior.search.impl.data.repository
 
+import android.util.Log
 import com.github.slavikjunior.common.Result
 import com.github.slavikjunior.common.asErrorResult
 import com.github.slavikjunior.common.asSuccessResult
@@ -22,7 +23,9 @@ internal class SearchRepositoryImpl
             val req = searchRequestModel.toSearchRequest()
             val resp = searchService.search(req.toQueryMap())
             resp.toSearchResponseModels().asSuccessResult()
-        } catch (cause: Throwable) {
+        } catch (cause: Exception) {
+            Log.e("SearchRepositoryImpl", "exception: $cause")
+
             cause.asErrorResult()
         }
     }

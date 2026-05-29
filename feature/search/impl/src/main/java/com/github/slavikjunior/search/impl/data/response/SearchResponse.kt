@@ -17,33 +17,33 @@ internal data class Pagination(
 internal data class Station(
     val code: String,
     val title: String,
-    @SerialName("popular_title") val popularTitle: String,
-    @SerialName("short_title") val shortTitle: String,
+    @SerialName("popular_title") val popularTitle: String? = null,
+    @SerialName("short_title") val shortTitle: String? = null,
     @SerialName("transport_type") val transportType: String,
     val type: String,
-    @SerialName("station_type") val stationType: String,
-    @SerialName("station_type_name") val stationTypeName: String
+    @SerialName("station_type") val stationType: String? = null,
+    @SerialName("station_type_name") val stationTypeName: String? = null
 )
 
 @Serializable
 internal data class Codes(
     val icao: String? = null,
-    val sirena: String,
-    val iata: String
+    val sirena: String? = null,
+    val iata: String? = null
 )
 
 @Serializable
 internal data class Carrier(
     val code: Int,
-    val contacts: String,
-    val url: String,
+    val contacts: String? = null,
+    val url: String? = null,
     @SerialName("logo_svg") val logoSvg: String? = null,
     val title: String,
-    val phone: String,
-    val codes: Codes,
-    val address: String,
-    val logo: String,
-    val email: String
+    val phone: String? = null,
+    val codes: Codes? = null,
+    val address: String? = null,
+    val logo: String? = null,
+    val email: String? = null
 )
 
 @Serializable
@@ -55,9 +55,9 @@ internal data class ThreadInterval(
 
 @Serializable
 internal data class TransportSubtype(
-    val color: String,
-    val code: String,
-    val title: String
+    val color: String? = null,
+    val code: String? = null,
+    val title: String? = null
 )
 
 @Serializable
@@ -65,8 +65,8 @@ internal data class Thread(
     val uid: String,
     val title: String,
     val number: String,
-    @SerialName("short_title") val shortTitle: String,
-    @SerialName("thread_method_link") val threadMethodLink: String,
+    @SerialName("short_title") val shortTitle: String? = null,
+    @SerialName("thread_method_link") val threadMethodLink: String? = null,
     val carrier: Carrier,
     @SerialName("transport_type") val transportType: String,
     val vehicle: String? = null,
@@ -85,7 +85,7 @@ internal data class Price(
 internal data class Place(
     val currency: String,
     val price: Price,
-    val name: String
+    val name: String? = null
 )
 
 @Serializable
@@ -103,8 +103,8 @@ internal data class IntervalSegment(
     @SerialName("departure_terminal") val departureTerminal: String? = null,
     val to: Station,
     @SerialName("has_transfers") val hasTransfers: Boolean,
-    @SerialName("tickets_info") val ticketsInfo: TicketsInfo,
-    val duration: Int,
+    @SerialName("tickets_info") val ticketsInfo: TicketsInfo? = null,
+    val duration: Double,
     @SerialName("arrival_terminal") val arrivalTerminal: String? = null,
     @SerialName("start_date") val startDate: String,
     @SerialName("arrival_platform") val arrivalPlatform: String
@@ -121,8 +121,8 @@ internal data class Segment(
     val stops: String,
     @SerialName("departure_terminal") val departureTerminal: String? = null,
     @SerialName("has_transfers") val hasTransfers: Boolean,
-    @SerialName("tickets_info") val ticketsInfo: TicketsInfo,
-    val duration: Int,
+    @SerialName("tickets_info") val ticketsInfo: TicketsInfo? = null,
+    val duration: Double,
     @SerialName("arrival_terminal") val arrivalTerminal: String? = null,
     @SerialName("start_date") val startDate: String,
     @SerialName("arrival_platform") val arrivalPlatform: String
@@ -147,7 +147,7 @@ internal data class Search(
 @Serializable
 internal data class SearchResponse(
     val pagination: Pagination,
-    @SerialName("interval_segments") val intervalSegments: List<IntervalSegment>,
+    @SerialName("interval_segments") val intervalSegments: List<IntervalSegment> = emptyList(),
     val segments: List<Segment>,
     val search: Search
 )
@@ -158,7 +158,7 @@ internal fun SearchRequest.toQueryMap(): Map<String, String> {
     this::class.memberProperties.forEach { property ->
 
         val value = property.getter.call(this) ?: return@forEach
-        val paramName = property.name
+        val paramName = property.findAnnotation<SerialName>()?.value ?: property.name
 
         when (value) {
             is Enum<*> -> {
@@ -166,7 +166,7 @@ internal fun SearchRequest.toQueryMap(): Map<String, String> {
                     .getField(value.name)
                     .getAnnotation(SerialName::class.java)
 
-                map[paramName] = serialName?.value ?: value.name
+                map[paramName] = serialName?.value ?: value.name.lowercase()
             }
 
             is List<*> ->

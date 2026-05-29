@@ -47,6 +47,7 @@ internal object CoreNetworkModule {
         explicitNulls = true
         encodeDefaults = true
         decodeEnumsCaseInsensitive = true
+        coerceInputValues = true
     }
 
     @[Provides CoreNetworkScope]
